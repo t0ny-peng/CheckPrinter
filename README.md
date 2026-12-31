@@ -61,7 +61,7 @@ open dist/CheckPrinter.app
 
 GitHub Actions 在分支推送、数字开头的标签推送、拉取请求和手动触发时使用 macOS 26 和 Apple 芯片构建。工作流运行 Debug 和 Release 测试，构建应用并校验解压后的签名。ZIP 与 SHA-256 校验文件作为构建产物保留 7 天。工作流只读仓库，不会自动发布 Release。
 
-本地运行 `./build-app.sh` 后，可用 `./Scripts/package-release.sh 1.4` 生成对应版本的发布包。传入的标签必须与应用版本一致。下载 ZIP 和同名的 `.sha256` 文件后，在下载目录执行 `shasum -a 256 -c CheckPrinter-1.4-macOS-arm64.zip.sha256` 即可校验。
+本地运行 `./build-app.sh` 后，可用 `./Scripts/package-release.sh 1.5` 生成对应版本的发布包。传入的标签必须与应用版本一致。下载 ZIP 和同名的 `.sha256` 文件后，在下载目录执行 `shasum -a 256 -c CheckPrinter-1.5-macOS-arm64.zip.sha256` 即可校验。
 
 ## 代码结构
 
