@@ -48,16 +48,45 @@ struct Check: Identifiable, Equatable {
     var memo = ""
     var date = Date()
     var money: Money? { Money(amount) }
-    private static let dateFormatter: DateFormatter = {
+    private static func formatter(_ pattern: String) -> DateFormatter {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = Calendar(identifier: .gregorian)
-        f.dateFormat = "MM/dd/yyyy"
+        f.dateFormat = pattern
         f.timeZone = .autoupdatingCurrent
         return f
-    }()
+    }
+    private static let dateFormatter = formatter("MM/dd/yyyy")
+    private static let fileDateFormatter = formatter("yyyy-MM-dd")
     var dateText: String { Self.dateFormatter.string(from: date) }
     var name: String { payee.trimmingCharacters(in: .whitespacesAndNewlines) }
+    var pdfFileName: String {
+        guard let money else { return "Check.pdf" }
+        let date = Self.fileDateFormatter.string(from: self.date)
+        let details = "-\(money.number)-\(date)"
+        let suffix = ".pdf"
+        let budget = 255 - details.utf8.count - suffix.utf8.count - 1
+        let fallback = "Check"
+        let reserved = max(fallback.utf8.count, min(name.utf8.count, budget / 2))
+        let note = Self.filePart(memo, limit: budget - reserved)
+        let recipient = Self.filePart(name, limit: budget - note.utf8.count)
+        let prefix = recipient.isEmpty ? fallback : recipient
+        return prefix + details + (note.isEmpty ? "" : "-" + note) + suffix
+    }
+
+    private static func filePart(_ text: String, limit: Int) -> String {
+        let forbidden = CharacterSet(charactersIn: "/\\:*?\"<>|").union(.controlCharacters)
+        let clean = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            .components(separatedBy: forbidden).joined(separator: "_")
+        // Keep whole characters and leave room for the amount, date and extension.
+        var result = ""
+        for character in clean.drop(while: { $0 == "." }) {
+            guard result.utf8.count + character.utf8.count <= limit else { break }
+            result.append(character)
+        }
+        return result.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     func copy() -> Check {
         var c = self
         c.id = UUID()

@@ -126,7 +126,7 @@ struct MainView: View {
                         ? "241.30 × 104.78 mm" : String(format: "%.2f × %.2f mm", p.pageWidth, p.pageHeight)
                 ).monospacedDigit()
                 Spacer()
-                Text(w.status)
+                Text(w.status).lineLimit(1).truncationMode(.middle).help(w.status)
                 Text(
                     "CheckPrinter  "
                         + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String

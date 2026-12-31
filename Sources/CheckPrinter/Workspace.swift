@@ -62,8 +62,9 @@ import UniformTypeIdentifiers
         }
     }
     func export(proof: Bool = false) {
-        savePDF(proof ? "Alignment.pdf" : "Check.pdf") {
-            try Document.render(current, settings.active, lang, proof: proof)
+        let check = current
+        savePDF(proof ? "Alignment.pdf" : check.pdfFileName) {
+            try Document.render(check, settings.active, lang, proof: proof)
         }
     }
     func exportEnvelope() {

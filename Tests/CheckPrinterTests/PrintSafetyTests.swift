@@ -29,6 +29,49 @@ final class PrintSafetyTests: XCTestCase {
             proof: false)
     }
 
+    func testExportFileNameUsesCheckDateAndNormalizedAmount() throws {
+        let calendar = Calendar(identifier: .gregorian)
+        let date = try XCTUnwrap(calendar.date(from: DateComponents(year: 2028, month: 2, day: 29, hour: 23)))
+        var item = Check(payee: "  Example Shop  ", amount: "$1,234.5", memo: "  Rent  ", date: date)
+        XCTAssertEqual(item.pdfFileName, "Example Shop-1234.50-2028-02-29-Rent.pdf")
+        XCTAssertEqual(item.dateText, "02/29/2028")
+        item.amount = "0.01"
+        for blank in ["", "  ", "\n\t"] {
+            item.memo = blank
+            XCTAssertEqual(item.pdfFileName, "Example Shop-0.01-2028-02-29.pdf")
+        }
+    }
+
+    func testExportFileNameCleansOnlyTheNameAndKeepsUnicode() throws {
+        var item = check
+        item.payee = "A/B:公司"
+        item.memo = "Q4\\报销"
+        item.date = try XCTUnwrap(
+            Calendar(identifier: .gregorian).date(from: DateComponents(year: 2027, month: 1, day: 2)))
+        let name = item.pdfFileName
+        XCTAssertEqual(name, "A_B_公司-123.45-2027-01-02-Q4_报销.pdf")
+        XCTAssertEqual(item.text(.payee), "A/B:公司")
+        XCTAssertEqual(item.text(.memo), "Q4\\报销")
+        item.payee = "../Secret"
+        XCTAssertFalse(item.pdfFileName.hasPrefix("."))
+        XCTAssertFalse(item.pdfFileName.contains("/"))
+    }
+
+    func testLongExportNamePreservesAmountDateAndExtension() {
+        var item = check
+        item.payee = String(repeating: "测试", count: 80)
+        item.memo = String(repeating: "📎", count: 90)
+        let file = item.pdfFileName
+        XCTAssertLessThanOrEqual(file.utf8.count, 255)
+        XCTAssertTrue(file.contains("-123.45-"))
+        XCTAssertTrue(file.hasPrefix("测试"))
+        XCTAssertTrue(file.hasSuffix("📎.pdf"))
+        item.payee = "."
+        item.memo = String(repeating: "A", count: 300)
+        XCTAssertTrue(item.pdfFileName.hasPrefix("Check-"))
+        XCTAssertLessThanOrEqual(item.pdfFileName.utf8.count, 255)
+    }
+
     func testCurrencyBoundaries() throws {
         for (input, number, words) in [
             (" $0.01 ", "0.01", "Zero and 01/100"),
