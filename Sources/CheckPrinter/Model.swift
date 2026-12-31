@@ -48,13 +48,15 @@ struct Check: Identifiable, Equatable {
     var memo = ""
     var date = Date()
     var money: Money? { Money(amount) }
-    var dateText: String {
+    private static let dateFormatter: DateFormatter = {
         let f = DateFormatter()
         f.locale = Locale(identifier: "en_US_POSIX")
         f.calendar = Calendar(identifier: .gregorian)
         f.dateFormat = "MM/dd/yyyy"
-        return f.string(from: date)
-    }
+        f.timeZone = .autoupdatingCurrent
+        return f
+    }()
+    var dateText: String { Self.dateFormatter.string(from: date) }
     var name: String { payee.trimmingCharacters(in: .whitespacesAndNewlines) }
     func copy() -> Check {
         var c = self
@@ -180,6 +182,9 @@ struct Settings: Codable {
     var printer = Profile.brother
     var feed = Feed.right
     var language = Language.zh
+    // Never store the address text or extra text boxes.
+    var envelopeFonts: Envelope.FontSizes?
+    var envelopePositions: Envelope.Positions?
     // Optional so preferences saved before position editing still decode.
     // Never persist a second copy of the stock geometry or printer calibration.
     private(set) var boaPositions: [String: CGPoint]?

@@ -2,17 +2,32 @@ import Foundation
 
 struct Ticket {
     let printer: String
-    let profile: Profile
     let feed: Feed
-    var arguments: [String] {
-        let media = String(
+    private let media: String
+    private let typeOptions: [String]
+
+    init(envelopePrinter printer: String) {
+        self.printer = printer
+        feed = .right
+        media = "Env10"
+        typeOptions = ["-o", "MediaType=envelope"]
+    }
+
+    init(printer: String, profile: Profile, feed: Feed) {
+        self.printer = printer
+        self.feed = feed
+        typeOptions = []
+        media = String(
             format: "Custom.%.2fx%.2f", locale: Locale(identifier: "en_US_POSIX"),
             profile.pageHeight * Document.mm, profile.pageWidth * Document.mm)
+    }
+
+    var arguments: [String] {
         return [
             "-d", printer, "-n", "1", "-t", "CheckPrinter", "-o", "media=" + media, "-o", "InputSlot=manual",
             "-o", "sides=one-sided", "-o", "Duplex=None", "-o", "orientation-requested=\(feed.cups)",
-            "-o", "print-scaling=none", "-o", "number-up=1", "-",
-        ]
+            "-o", "print-scaling=none", "-o", "number-up=1",
+        ] + typeOptions + ["-"]
     }
 }
 
@@ -99,21 +114,56 @@ struct CUPS: PrintService {
 
 struct Batch {
     let ticket: Ticket
-    let checks: [Check]
-    let proof: Bool
+    enum Content {
+        case checks([Check], Profile, proof: Bool)
+        case envelope(Envelope)
+    }
+    let content: Content
+
+    init(printer: String, profile: Profile, feed: Feed, checks: [Check], proof: Bool) {
+        ticket = Ticket(printer: printer, profile: profile, feed: feed)
+        content = .checks(checks, profile, proof: proof)
+    }
+
+    init(printer: String, envelope: Envelope) {
+        ticket = Ticket(envelopePrinter: printer)
+        content = .envelope(envelope)
+    }
+
+    var count: Int {
+        if case .checks(let list, _, _) = content { return list.count }
+        return 1
+    }
+    var currentCheck: Check? {
+        if case .checks(let list, _, _) = content { return list[index] }
+        return nil
+    }
+    var envelope: Envelope? {
+        if case .envelope(let address) = content { return address }
+        return nil
+    }
+    func render(_ l: Language) throws -> Data {
+        switch content {
+        case .checks(let list, let profile, let proof):
+            return try Document.render(list[index], profile, l, proof: proof)
+        case .envelope(let address):
+            return try address.render(l)
+        }
+    }
+
     enum Phase: Equatable {
         case load, submitting
         case tracking(Int)
         case uncertain(Int?, String)
         case finished
+        case notSubmitted(String)
         case stopped(String)
     }
     var phase = Phase.load
     var index = 0
-    var current: Check { checks[index] }
-    var last: Bool { index + 1 == checks.count }
+    var last: Bool { index + 1 == count }
     mutating func begin() -> Bool {
-        guard phase == .load else { return false }
+        guard phase == .load, index < count else { return false }
         phase = .submitting
         return true
     }

@@ -1,34 +1,5 @@
 import SwiftUI
 
-/// Map the check's physical coordinates to the centered on-screen preview.
-/// Print compensation is applied only when creating the PDF.
-struct PreviewGeometry {
-    let scale: CGFloat
-    let paper: CGRect
-
-    init?(profile: Profile, size: CGSize) {
-        guard profile.validGeometry, size.width > 2, size.height > 2 else { return nil }
-        let k = min((size.width - 2) / profile.width, (size.height - 2) / profile.height)
-        scale = k
-        let w = profile.width * k
-        let h = profile.height * k
-        paper = CGRect(x: (size.width - w) / 2, y: (size.height - h) / 2, width: w, height: h)
-    }
-
-    func frame(for slot: Slot, editing: Bool = false) -> CGRect {
-        let height = slot.size / Document.mm * scale
-        let width = slot.width * scale
-        let minWidth: CGFloat = editing ? (slot.field == .amount ? 116 : 140) : 32
-        let w = min(paper.width, max(width + 6, minWidth))
-        let h = min(paper.height, max(height + 5, editing ? 28 : 22))
-        let left = paper.minX + slot.x * scale - 3
-        let top = paper.minY + slot.y * scale + (height - h) / 2
-        return CGRect(
-            x: min(max(paper.minX, left), paper.maxX - w),
-            y: min(max(paper.minY, top), paper.maxY - h), width: w, height: h)
-    }
-}
-
 struct EditablePreview: View {
     @Binding var check: Check
     let profile: Profile

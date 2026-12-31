@@ -6,8 +6,15 @@ import UniformTypeIdentifiers
 
     init(settings: Settings = Settings.load()) {
         self.settings = settings
+        self.envelope = Envelope(
+            fonts: settings.envelopeFonts ?? .init(), positions: settings.envelopePositions ?? .init())
     }
 
+    @Published var envelope: Envelope {
+        didSet {
+            if envelope.fonts != oldValue.fonts { settings.envelopeFonts = envelope.fonts }
+        }
+    }
     @Published var checks = [Check()]
     @Published var selection = 0
     @Published var printed = Set<UUID>()
@@ -55,38 +62,69 @@ import UniformTypeIdentifiers
         }
     }
     func export(proof: Bool = false) {
+        savePDF(proof ? "Alignment.pdf" : "Check.pdf") {
+            try Document.render(current, settings.active, lang, proof: proof)
+        }
+    }
+    func exportEnvelope() {
+        savePDF("Envelope.pdf") { try envelope.render(lang) }
+    }
+    private func savePDF(_ file: String, render: () throws -> Data) {
         do {
-            let data = try Document.render(current, settings.active, lang, proof: proof)
+            let data = try render()
             let panel = NSSavePanel()
             panel.allowedContentTypes = [.pdf]
-            panel.nameFieldStringValue = proof ? "Alignment.pdf" : "Check.pdf"
+            panel.nameFieldStringValue = file
             if panel.runModal() == .OK, let url = panel.url {
                 try data.write(to: url, options: .atomic)
                 status = lang("已导出 ", "Saved ") + url.lastPathComponent
             }
         } catch { notice = error.localizedDescription }
     }
+    func startEnvelope() {
+        guard session == nil else { return }
+        if let issue = envelope.layout(lang).issue {
+            notice = issue
+            return
+        }
+        let batch = Batch(printer: settings.printer, envelope: envelope)
+        guard printerAvailable else { return }
+        session = PrintSession(batch: batch, lang: lang) { [weak self] _, job in
+            guard let self else { return }
+            self.status = self.lang("信封打印完成 ", "Envelope printed ") + "#\(job)"
+        }
+    }
+    private var printerAvailable: Bool {
+        guard printers.contains(settings.printer) else {
+            notice = lang("未找到所选打印机，请刷新后选择打印机。", "Printer unavailable. Refresh and select an installed printer.")
+            return false
+        }
+        return true
+    }
+
     func start(all: Bool = false, proof: Bool = false) {
         guard session == nil, proof || all || !printed.contains(current.id) else { return }
         let l = lang
         let list = all ? pending : [current]
         guard !list.isEmpty else { return }
-        let ticket = Ticket(printer: settings.printer, profile: settings.active, feed: settings.feed)
-        guard printers.contains(ticket.printer) else {
-            notice = l("未找到所选打印机，请刷新后选择打印机。", "Printer unavailable. Refresh and select an installed printer.")
-            return
-        }
+        guard printerAvailable else { return }
+        let profile = settings.active
+        // Validate every sheet, but create a PDF only when that sheet is confirmed.
         for c in list {
-            do { _ = try Document.render(c, ticket.profile, l, proof: proof) } catch {
+            do { _ = try Document.layout(c, profile, l, proof: proof) } catch {
                 selection = checks.firstIndex(where: { $0.id == c.id }) ?? selection
                 notice = l("第 \(selection+1) 张 · ", "Check \(selection+1) · ") + error.localizedDescription
                 return
             }
         }
-        session = PrintSession(batch: Batch(ticket: ticket, checks: list, proof: proof), lang: l) {
+        session = PrintSession(
+            batch: Batch(
+                printer: settings.printer, profile: profile, feed: settings.feed, checks: list, proof: proof),
+            lang: l
+        ) {
             [weak self] item, job in
             guard let self else { return }
-            if !proof { self.printed.insert(item.id) }
+            if !proof, let item { self.printed.insert(item.id) }
             self.status = l("已完成任务 ", "Completed job ") + "#\(job)"
         }
     }
@@ -96,10 +134,10 @@ import UniformTypeIdentifiers
     let id = UUID()
     let l: Language
     let service: any PrintService
-    let onFinish: (Check, Int) -> Void
+    let onFinish: (Check?, Int) -> Void
     @Published var batch: Batch
     init(
-        batch: Batch, lang: Language, service: any PrintService = CUPS(), onFinish: @escaping (Check, Int) -> Void
+        batch: Batch, lang: Language, service: any PrintService = CUPS(), onFinish: @escaping (Check?, Int) -> Void
     ) {
         self.batch = batch
         self.service = service
@@ -114,8 +152,14 @@ import UniformTypeIdentifiers
     }
     func printOne() async {
         guard batch.begin() else { return }
+        let data: Data
         do {
-            let data = try Document.render(batch.current, batch.ticket.profile, l, proof: batch.proof)
+            data = try batch.render(l)
+        } catch {
+            batch.phase = .notSubmitted(error.localizedDescription)
+            return
+        }
+        do {
             let job = try await service.submit(data, ticket: batch.ticket)
             await poll(job)
         } catch {
@@ -135,7 +179,7 @@ import UniformTypeIdentifiers
                 let state = try await service.status(job)
                 errors = 0
                 guard batch.phase == .tracking(job) else { return }
-                if state == .done { onFinish(batch.current, job) }
+                if state == .done { onFinish(batch.currentCheck, job) }
                 batch.receive(state)
                 if state != .waiting { return }
                 try await Task.sleep(for: .seconds(2))

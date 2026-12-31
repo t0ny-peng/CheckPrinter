@@ -21,7 +21,8 @@ import SwiftUI
 
 struct MainView: View {
     @ObservedObject var w: Workspace
-    @State private var templates = false
+    private enum Tab { case checks, envelopes, templates }
+    @State private var tab = Tab.checks
     @State private var guides = true
     @State private var deleting = false
     var l: Language { w.lang }
@@ -30,23 +31,30 @@ struct MainView: View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
                 Button {
-                    templates = false
+                    tab = .checks
                 } label: {
                     Label(l("支票打印", "Checks"), systemImage: "doc.text").bold()
-                }.buttonStyle(Classic(selected: !templates))
+                }.buttonStyle(Classic(selected: tab == .checks))
                 Button {
-                    templates = true
+                    tab = .envelopes
+                } label: {
+                    Label(l("信封打印", "Envelopes"), systemImage: "envelope")
+                }.buttonStyle(Classic(selected: tab == .envelopes))
+                Button {
+                    tab = .templates
                 } label: {
                     Label(l("模板管理", "Templates"), systemImage: "ruler")
-                }.buttonStyle(Classic(selected: templates))
+                }.buttonStyle(Classic(selected: tab == .templates))
                 Spacer()
-                if !templates {
+                if tab != .templates {
                     Button {
-                        w.export()
+                        if tab == .envelopes { w.exportEnvelope() } else { w.export() }
                     } label: {
                         Label(l("导出 PDF", "Export PDF"), systemImage: "square.and.arrow.up")
                     }
                     .keyboardShortcut("e")
+                }
+                if tab == .checks {
                     Button {
                         w.start(proof: true)
                     } label: {
@@ -61,16 +69,22 @@ struct MainView: View {
                     Label(l("中", "EN"), systemImage: "globe")
                 }.fixedSize()
             }.bar()
-            if templates {
-                Templates(w: w, close: { templates = false })
+            if tab == .templates {
+                Templates(w: w, close: { tab = .checks })
             } else {
                 HStack(spacing: 8) {
-                    Label(l("模板", "Template"), systemImage: "rectangle.on.rectangle")
-                    Picker("", selection: $w.settings.selectedID) {
-                        ForEach(w.settings.all) { Text($0.name).tag($0.id) }
-                    }.labelsHidden().frame(width: 222)
-                    Text(String(format: "%.2f × %.2f mm", p.width, p.height)).monospacedDigit().foregroundStyle(
-                        Color.muted)
+                    if tab == .envelopes {
+                        Label(l("标准 #10 信封", "US #10 envelope"), systemImage: "envelope")
+                        Text("9½ × 4⅛ in").foregroundStyle(Color.muted)
+                    } else {
+                        Label(l("模板", "Template"), systemImage: "rectangle.on.rectangle")
+                        Picker("", selection: $w.settings.selectedID) {
+                            ForEach(w.settings.all) { Text($0.name).tag($0.id) }
+                        }.labelsHidden().frame(width: 222)
+                        Text(String(format: "%.2f × %.2f mm", p.width, p.height)).monospacedDigit()
+                            .foregroundStyle(
+                                Color.muted)
+                    }
                     Spacer()
                     Label(l("打印机", "Printer"), systemImage: "printer")
                     Picker("", selection: $w.settings.printer) {
@@ -85,16 +99,20 @@ struct MainView: View {
                     }
                     .help(l("刷新打印机列表", "Refresh printers"))
                 }.bar()
-                HStack(spacing: 8) {
-                    queue.frame(width: 236)
-                    VStack(spacing: 8) {
-                        editor
-                        HStack(spacing: 8) {
-                            preview
-                            feed.frame(width: 238)
+                if tab == .envelopes {
+                    EnvelopeView(w: w)
+                } else {
+                    HStack(spacing: 8) {
+                        queue.frame(width: 236)
+                        VStack(spacing: 8) {
+                            editor
+                            HStack(spacing: 8) {
+                                preview
+                                feed.frame(width: 238)
+                            }
                         }
-                    }
-                }.padding(8)
+                    }.padding(8)
+                }
             }
             HStack(spacing: 9) {
                 let connected = w.printers.contains(w.settings.printer)
@@ -103,10 +121,17 @@ struct MainView: View {
                     .help(w.printerMessage)
                 Divider().frame(height: 15)
                 Text(l("手动进纸 · 单面", "Manual feed · Single-sided"))
-                Text(String(format: "%.2f × %.2f mm", p.pageWidth, p.pageHeight)).monospacedDigit()
+                Text(
+                    tab == .envelopes
+                        ? "241.30 × 104.78 mm" : String(format: "%.2f × %.2f mm", p.pageWidth, p.pageHeight)
+                ).monospacedDigit()
                 Spacer()
                 Text(w.status)
-                Text("CheckPrinter  1.3").foregroundStyle(Color.muted)
+                Text(
+                    "CheckPrinter  "
+                        + (Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+                            ?? "Dev")
+                ).foregroundStyle(Color.muted)
             }.font(.system(size: 11)).bar(26)
         }
         .background(Color.chrome).foregroundStyle(Color.ink)

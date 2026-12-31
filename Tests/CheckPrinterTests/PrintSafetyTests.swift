@@ -25,7 +25,7 @@ final class PrintSafetyTests: XCTestCase {
     private let check = Check(payee: "Example Shop", amount: "123.45")
     private var batch: Batch {
         Batch(
-            ticket: Ticket(printer: "Test", profile: .boa, feed: .right), checks: [check, check.copy()],
+            printer: "Test", profile: .boa, feed: .right, checks: [check, check.copy()],
             proof: false)
     }
 
@@ -103,7 +103,8 @@ final class PrintSafetyTests: XCTestCase {
         w.start()
         XCTAssertTrue(w.session === session)
         XCTAssertEqual(w.current.amount, check.amount)
-        XCTAssertEqual(session.batch.checks, Array(w.checks.dropFirst()))
+        guard case .checks(let list, _, _) = session.batch.content else { return XCTFail("Expected checks") }
+        XCTAssertEqual(list, Array(w.checks.dropFirst()))
         XCTAssertEqual(session.batch.phase, .load)
     }
 
@@ -113,6 +114,30 @@ final class PrintSafetyTests: XCTestCase {
         w.start()
         XCTAssertNil(w.session)
         XCTAssertNotNil(w.notice)
+    }
+
+    @MainActor func testPreSubmissionRenderFailureDoesNotSuggestAQueuedJob() async {
+        let printer = InterruptedPrinter()
+        let session = PrintSession(
+            batch: Batch(printer: "Test", envelope: Envelope()), lang: .en, service: printer
+        ) {
+            _, _ in XCTFail("Unexpected completion")
+        }
+        await session.printOne()
+        guard case .notSubmitted = session.batch.phase else { return XCTFail("No job reached the printer") }
+        let submissions = await printer.submissions
+        XCTAssertEqual(submissions, 0)
+    }
+
+    @MainActor func testBlankCalibrationStillPreflightsTheProfile() async throws {
+        let w = Workspace(settings: Settings())
+        w.printers = [w.settings.printer]
+        w.start(proof: true)
+        let session = try XCTUnwrap(w.session)
+        XCTAssertNoThrow(try session.batch.render(.en))
+        var invalid = Profile.boa
+        invalid.slots[0].x = -1
+        XCTAssertThrowsError(try Document.layout(Check(), invalid, .en, proof: true))
     }
 
     @MainActor func testLostJobIDDoesNotResubmitOrAdvance() async {
@@ -136,7 +161,7 @@ final class PrintSafetyTests: XCTestCase {
         var completed = [UUID]()
         let session = PrintSession(batch: batch, lang: .en, service: printer) { item, id in
             XCTAssertEqual(id, 71)
-            completed.append(item.id)
+            if let item { completed.append(item.id) }
         }
         await session.printOne()
         XCTAssertEqual(session.batch.phase, .uncertain(71, ""))

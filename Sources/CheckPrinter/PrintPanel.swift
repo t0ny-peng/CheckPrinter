@@ -5,18 +5,27 @@ struct PrintPanel: View {
     let close: () -> Void
     var l: Language { s.l }
     var b: Batch { s.batch }
+    var title: String {
+        switch b.content {
+        case .envelope: return l("确认打印信封", "Confirm envelope")
+        case .checks(_, _, let proof): return proof ? l("校准试打", "Alignment test") : l("确认打印", "Confirm print")
+        }
+    }
     var body: some View {
         VStack(spacing: 0) {
             HStack {
-                Label(b.proof ? l("校准试打", "Alignment test") : l("确认打印", "Confirm print"), systemImage: "printer")
+                Label(title, systemImage: "printer")
                 Spacer()
-                Text("\(b.index+1) / \(b.checks.count)").monospacedDigit()
+                Text("\(b.index+1) / \(b.count)").monospacedDigit()
             }.panelHeading()
             VStack(alignment: .leading, spacing: 13) {
                 HStack(spacing: 15) {
-                    FeedDrawing(side: b.ticket.feed).frame(width: 138, height: 100)
+                    FeedDrawing(side: b.ticket.feed, envelope: b.envelope != nil).frame(width: 138, height: 100)
                     VStack(alignment: .leading, spacing: 6) {
-                        Text(b.ticket.profile.name).bold()
+                        switch b.content {
+                        case .envelope: Text(l("标准 #10 信封", "US #10 envelope")).bold()
+                        case .checks(_, let profile, _): Text(profile.name).bold()
+                        }
                         Text(b.ticket.printer.replacingOccurrences(of: "_", with: " ")).lineLimit(1)
                         Text(l("正面朝上 · ", "Face up · ") + b.ticket.feed.title(l)).foregroundStyle(Color.navy)
                             .bold()
@@ -24,20 +33,29 @@ struct PrintPanel: View {
                     }
                     Spacer()
                 }
-                if b.proof {
+                switch b.content {
+                case .envelope(let address):
+                    EnvelopePreview(page: address.layout(l), l: l, guides: false).frame(height: 186)
+                    Text(
+                        l(
+                            "打印完成后，请复位两侧绿色拨杆并关好后盖。",
+                            "After printing, reset both green levers and close the rear cover.")
+                    ).font(.caption)
+                case .checks(_, _, true):
                     Text(l("使用测试纸，只打印十字标记和刻度。", "Load test paper for guides and scale marks only."))
-                } else {
+                case .checks(let list, _, false):
+                    let check = list[b.index]
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
-                            Text(b.current.name).font(.headline)
+                            Text(check.name).font(.headline)
                             Spacer()
-                            Text("$" + (b.current.money?.number ?? "")).font(
+                            Text("$" + (check.money?.number ?? "")).font(
                                 .system(size: 20, weight: .bold, design: .monospaced)
                             )
                             .foregroundStyle(Color.navy)
                         }
-                        Text(b.current.money?.words ?? "")
-                        Text(b.current.dateText + "    " + b.current.memo).foregroundStyle(Color.muted)
+                        Text(check.money?.words ?? "")
+                        Text(check.dateText + "    " + check.memo).foregroundStyle(Color.muted)
                     }.padding(12).box()
                 }
                 controls.id(b.index)
@@ -48,12 +66,21 @@ struct PrintPanel: View {
     @ViewBuilder var controls: some View {
         switch b.phase {
         case .load:
-            Text(
-                b.index > 0
-                    ? l("上一张已完成，请放入下一张支票纸。", "Previous check completed. Load the next check.")
-                    : l("请在手动进纸槽放入一张纸，确认方向。", "Load one sheet in the manual slot and check its orientation.")
-            )
-            .bold()
+            if b.envelope != nil {
+                Text(
+                    l(
+                        "请打开后盖，拨下两侧绿色拨杆，再从前部手动进纸槽放入一个信封。",
+                        "Open the rear cover, lower both green levers and load one envelope in the front manual slot."
+                    )
+                ).bold()
+            } else {
+                Text(
+                    b.index > 0
+                        ? l("上一张已完成，请放入下一张支票纸。", "Previous check completed. Load the next check.")
+                        : l("请在手动进纸槽放入一张纸，确认方向。", "Load one sheet in the manual slot and check its orientation.")
+                )
+                .bold()
+            }
             HStack {
                 Button(b.index == 0 ? l("取消", "Cancel") : l("停止后续打印", "Stop batch"), action: close)
                     .keyboardShortcut(.cancelAction)
@@ -91,8 +118,11 @@ struct PrintPanel: View {
                 Spacer()
                 if let id { Button(l("重新查询", "Check status") + " #\(id)") { Task { await s.track(id) } } }
             }
+        case .notSubmitted(let reason):
+            Text(l("未提交打印任务。", "No job was submitted. ") + reason).foregroundStyle(Color.signal)
+            Button(l("关闭", "Close"), action: close)
         case .stopped(let reason):
-            Text(l("任务已停止，后续支票未提交。请核对出纸情况。", "Job stopped. Check the output before resuming.") + " " + reason)
+            Text(l("任务已停止。请核对出纸情况。", "Job stopped. Check the output before resuming.") + " " + reason)
                 .foregroundStyle(Color.signal)
             Button(l("关闭", "Close"), action: close)
         }

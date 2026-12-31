@@ -266,7 +266,9 @@ final class CheckPrinterTests: XCTestCase {
     @MainActor func testConfirmEachPage() async {
         let m = MockPrinter(.done)
         var finished = [Int]()
-        let batch = Batch(ticket: ticket, checks: [sample, sample.copy(), sample.copy()], proof: false)
+        let batch = Batch(
+            printer: ticket.printer, profile: .boa, feed: ticket.feed,
+            checks: [sample, sample.copy(), sample.copy()], proof: false)
         let s = PrintSession(batch: batch, lang: .en, service: m) { _, n in finished.append(n) }
         await s.printOne()
         XCTAssertEqual(finished, [1])
@@ -281,7 +283,9 @@ final class CheckPrinterTests: XCTestCase {
         XCTAssertEqual(calls, 3)
     }
     @MainActor func testNoDoubleSubmit() async {
-        var b = Batch(ticket: ticket, checks: [sample, sample.copy()], proof: false)
+        var b = Batch(
+            printer: ticket.printer, profile: .boa, feed: ticket.feed, checks: [sample, sample.copy()],
+            proof: false)
         XCTAssertTrue(b.begin())
         XCTAssertFalse(b.begin())
         b.phase = .tracking(10)
@@ -295,7 +299,9 @@ final class CheckPrinterTests: XCTestCase {
     @MainActor func testNoAutomaticRetry() async {
         for result in [JobStatus.failed, .unknown] {
             let m = MockPrinter(result)
-            let batch = Batch(ticket: ticket, checks: [sample, sample.copy()], proof: false)
+            let batch = Batch(
+                printer: ticket.printer, profile: .boa, feed: ticket.feed, checks: [sample, sample.copy()],
+                proof: false)
             let s = PrintSession(batch: batch, lang: .en, service: m) { _, _ in XCTFail("Unexpected completion") }
             await s.printOne()
             await s.printOne()

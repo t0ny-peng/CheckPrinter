@@ -31,7 +31,7 @@ jobs:
           for config in debug release; do
             report="$RUNNER_TEMP/tests-$config.xml"
             ./swift-local test -c "$config" --parallel --num-workers 2 --xunit-output "$report"
-            for suite in CheckPrinterTests PrintSafetyTests; do
+            for suite in CheckPrinterTests PrintSafetyTests EnvelopeTests; do
               grep -Fq "classname=\"CheckPrinterTests.$suite\"" "$report"
             done
             total=$(xmllint --xpath 'count(//testcase)' "$report")

@@ -1,8 +1,8 @@
 # CheckPrinter
 
-原生 macOS 支票套打工具。用 SwiftUI 填写美元支票，实时查看票面，在预印好的支票上逐张打印。可切换简体中文和 English。程序使用 Swift Package Manager，无第三方运行时依赖。
+原生 macOS 支票套打工具。用 SwiftUI 填写美元支票，实时查看票面，在预印好的支票上逐张打印，也可打印标准 #10 信封。可切换简体中文和 English。程序使用 Swift Package Manager，无第三方运行时依赖。
 
-CheckPrinter is a native macOS app for printing USD fields on preprinted checks. It offers live preview, reusable templates, PDF export, and a manual-feed queue with confirmation for every sheet. Use the globe menu for English.
+CheckPrinter is a native macOS app for printing USD fields on preprinted checks. It offers live preview, reusable templates, US #10 envelopes, PDF export, and a manual-feed queue with confirmation for every sheet. Use the globe menu for English.
 
 ## 使用
 
@@ -13,7 +13,18 @@ CheckPrinter is a native macOS app for printing USD fields on preprinted checks.
 5. 点击「打印待办列表」。应用会先检查全部待打印字段，每次只提交一页。等打印中心报告完成、取出纸张并检查，再放好下一张并确认。已打印项会锁定并跳过，需要重新打印时请先核查实物，再复制该项。
 6. 取消尚未提交的支票可用窗口内的取消或停止按钮。已交给系统的任务请在 macOS 打印中心处理。查询失败或超时后请先核查队列和纸张，再决定是否继续。打印机报告完成不代表纸张摆放和文字位置一定正确。
 
-**本地数据**　模板、打印机、方向和语言保存在此 Mac 用户的应用偏好中。待打印支票仅在当前应用进程中，退出会清空。打印内容通过标准输入传给系统打印服务。导出的 PDF、打印系统的队列、历史和设备端记录由用户及系统管理。应用不生成签名、银行账号或底纹。
+**本地数据**　模板、打印机、方向和语言保存在此 Mac 用户的应用偏好中。待打印支票和信封地址仅在当前应用进程中，退出会清空。打印内容通过标准输入传给系统打印服务。导出的 PDF、打印系统的队列、历史和设备端记录由用户及系统管理。应用不生成签名、银行账号或底纹。
+
+## 打印标准 #10 信封
+
+1. 切换到「信封打印」，选择打印机。在寄信人和收信人框中分别输入或粘贴姓名、街道及门牌号、城市、州和邮编。寄信人可留空。换标签时地址会保留，退出应用后清空。
+2. 收信人默认 20 pt，寄信人默认 14 pt，各可排 4 行。用「−」「+」独立调整打印字号（8–24 pt，每次 0.5 pt）。「恢复默认」只重置对应的字号。长行自动折行，保留段落间的空行，实际行数以预览为准。
+3. 开启「参考线」，拖动信封预览中的虚线框调整位置。「重置地址位置」可同时还原寄信人和收信人的位置。应用会记住地址框位置和字号。
+4. 点「添加文本框」后在左下方输入文字。可以添加多个，点击预览中的框或从文本框菜单切换。拖动框内部移动位置，拖动右下角调整宽高，用对应的字号按钮调整文字大小。将鼠标移到自定义文本框左上角，点击出现的红色 × 删除该框。也可通过左侧文本框菜单删除当前框。新增文本框和所有文字仅在本次运行中保留。
+5. 寄信人和收信人可自由重叠，打印和 PDF 会保留预览中的位置。如果两个框叠在一起，可先点击左侧对应输入框，将该框置于前面再拖动。自定义文本框的文字与其他文字重叠或内容超出范围时，请先调整排版。参考线、邮票框、操作按钮和空框提示不会打印。
+6. 使用 Brother DCP-L2550DW 时，打开后盖，拨下左右两侧的绿色拨杆，打开前部手动进纸槽，调整导纸板。一次放一个信封，地址面朝上，顶边朝右，左短边先入，邮票位置靠近自己。让机器轻轻接住信封。
+7. 点「打印信封」或按 ⌘P，核对预览和方向后确认打印。完成后将绿色拨杆复位，关好后盖。可参考 [Brother 官方进纸图示](https://support.brother.com/g/s/id/htmldoc/mfc/cv_mfcl2750dw/use/html/GUID-100F70B1-8037-4511-B46C-70ADDE4E1642_21.html)。
+8. 信封页面为 9½ × 4⅛ 英寸，打印使用驱动的 Env10 纸型、信封介质、手动进纸和单面模式。信封方向固定，不使用支票补偿，也不修改支票队列。⌘E 可单独导出信封 PDF。
 
 ## BOA 与自定义模板
 
@@ -50,11 +61,12 @@ open dist/CheckPrinter.app
 
 GitHub Actions 在分支推送、数字开头的标签推送、拉取请求和手动触发时使用 macOS 26 和 Apple 芯片构建。工作流运行 Debug 和 Release 测试，构建应用并校验解压后的签名。ZIP 与 SHA-256 校验文件作为构建产物保留 7 天。工作流只读仓库，不会自动发布 Release。
 
-本地运行 `./build-app.sh` 后，可用 `./Scripts/package-release.sh 1.3` 生成对应版本的发布包。传入的标签必须与应用版本一致。下载 ZIP 和同名的 `.sha256` 文件后，在下载目录执行 `shasum -a 256 -c CheckPrinter-1.3-macOS-arm64.zip.sha256` 即可校验。
+本地运行 `./build-app.sh` 后，可用 `./Scripts/package-release.sh 1.4` 生成对应版本的发布包。传入的标签必须与应用版本一致。下载 ZIP 和同名的 `.sha256` 文件后，在下载目录执行 `shasum -a 256 -c CheckPrinter-1.4-macOS-arm64.zip.sha256` 即可校验。
 
 ## 代码结构
 
 - Model.swift 管理金额、日期、字段、模板与偏好。
 - Document.swift 用 Core Text 和 Core Graphics 共用字形定位，按实际墨迹边界排版。
+- Envelope.swift、EnvelopeView.swift 和 EnvelopeCanvas.swift 管理信封文字排版、拖动编辑、预览和 PDF 输出。
 - Printing.swift 和 Workspace.swift 管理 CUPS 任务、队列与状态。用 lpstat 查找打印机，lp 提交单页，ipptool 查询本机 CUPS 任务。手动进纸参数按 Brother 队列设置，其他驱动可能使用不同的纸源名称。
 - App.swift、Style.swift、EditablePreview.swift、Templates.swift 和 PrintPanel.swift 提供编辑、预览、方向图、模板配置与逐张确认。

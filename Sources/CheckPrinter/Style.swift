@@ -48,10 +48,12 @@ struct Classic: ButtonStyle {
 
 struct FeedDrawing: View {
     let side: Feed
+    var envelope = false
     var body: some View {
         Canvas { context, size in
-            context.translateBy(x: (size.width - size.height * 1.45) / 2, y: 0)
-            context.scaleBy(x: size.height / 100, y: size.height / 100)
+            let scale = min(size.width / 154, size.height / 100)
+            context.translateBy(x: (size.width - 134 * scale) / 2, y: (size.height - 100 * scale) / 2)
+            context.scaleBy(x: scale, y: scale)
             func poly(_ pts: [CGPoint], _ color: Color, _ width: Double = 1.5, fill: Color? = nil) {
                 var path = Path()
                 path.addLines(pts)
@@ -81,9 +83,18 @@ struct FeedDrawing: View {
             func sheet(_ x: Double, _ y: Double) -> CGPoint {
                 side == .right ? p(x, y) : p(54 - x, 90 - y)
             }
-            for x in [19.0, 26, 33] { poly([sheet(x, 10), sheet(x, 72)], .edge, 1) }
-            for y in stride(from: 10.0, through: 77.0, by: 6) { poly([sheet(5, y), sheet(5, y + 2)], .ink, 2.4) }
-            poly([sheet(45, 55), sheet(45, 77)], .navy, 2)
+            if envelope {
+                // With the top edge on the right, the stamp is nearest the user.
+                for x in [45.0, 41, 37] { poly([sheet(x, 8), sheet(x, 24)], .navy, 1.6) }
+                for x in [26.0, 22, 18] { poly([sheet(x, 35), sheet(x, 65)], .ink, 1.8) }
+                poly([sheet(38, 68), sheet(48, 68), sheet(48, 80), sheet(38, 80)], .cobalt, 1.4, fill: .stripe)
+            } else {
+                for x in [19.0, 26, 33] { poly([sheet(x, 10), sheet(x, 72)], .edge, 1) }
+                for y in stride(from: 10.0, through: 77.0, by: 6) {
+                    poly([sheet(5, y), sheet(5, y + 2)], .ink, 2.4)
+                }
+                poly([sheet(45, 55), sheet(45, 77)], .navy, 2)
+            }
             poly([sheet(53, 3), sheet(53, 87)], .cobalt, 4)
             poly([p(71, 59), p(71, 26)], .aqua, 3)
             poly([p(64, 35), p(71, 24), p(78, 35)], .aqua, 3)
