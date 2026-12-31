@@ -1,0 +1,59 @@
+name: macOS CI
+
+on:
+  push:
+    branches: ['**']
+    tags: ['[0-9]*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Test and package for Apple silicon
+    runs-on: macos-26
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Verify toolchain
+        run: |
+          test "$(uname -m)" = arm64
+          xcodebuild -version
+          swift --version
+
+      - name: Run Debug and Release tests
+        run: |
+          for config in debug release; do
+            report="$RUNNER_TEMP/tests-$config.xml"
+            ./swift-local test -c "$config" --parallel --num-workers 2 --xunit-output "$report"
+            for suite in CheckPrinterTests PrintSafetyTests; do
+              grep -Fq "classname=\"CheckPrinterTests.$suite\"" "$report"
+            done
+            total=$(xmllint --xpath 'count(//testcase)' "$report")
+            echo "**$config** — $total tests passed" >> "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Build and verify signed app and archive
+        run: |
+          ./build-app.sh
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            ./Scripts/package-release.sh "$GITHUB_REF_NAME"
+          else
+            ./Scripts/package-release.sh
+          fi
+
+      - name: Save verified ZIP and checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: CheckPrinter-macOS-arm64
+          path: |
+            dist/CheckPrinter-*-macOS-arm64.zip
+            dist/CheckPrinter-*-macOS-arm64.zip.sha256
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0

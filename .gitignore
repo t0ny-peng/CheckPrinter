@@ -1,0 +1,25 @@
+.build/
+.swiftpm/
+dist/
+.DS_Store
+*.pdf
+*.xcuserstate
+xcuserdata/
+*.zip
+*.zip.sha256
+*.dSYM/
+*.log
+
+# Local settings and signing credentials
+.env
+.env.*
+.secrets/
+*.pem
+*.key
+*.p8
+*.p12
+*.pfx
+*.cer
+*.mobileprovision
+*.provisionprofile
+*.keychain*
